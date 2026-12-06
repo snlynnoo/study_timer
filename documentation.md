@@ -229,3 +229,9 @@ For development conventions and verification coverage, see [implementation.md](i
 Use **+ Add** on the To-do page and choose **Task** or **Event** in the editor. Both accept a title, date, and optional notes; switching types keeps the entered details. Events appear in their own reminder section, have no completion checkbox, and are excluded from task counts and achievement. A small red flag beneath a calendar date indicates at least one event without changing the calendar grid spacing.
 
 Existing tasks and events can be edited, moved to another date, converted to the other type, or removed. Converting an event to a task creates an incomplete task.
+
+## Updates and version history
+
+Open **Updates**, directly below Feedback, to read release notes, versions, and dates. The latest release appears first. This page is available to every signed-in user. A numeric sidebar badge counts releases you have not opened. Successfully loading Updates marks only those loaded releases as read for your account, including across devices. Other accounts retain their own unread badges. Counts refresh on sign-in, window focus, and every 30 seconds; a failed load keeps the unread state. Use **Refresh** to retry.
+
+Release notes ship with the application version. New features and fixes are added to the release history as part of the release workflow, so deploying a new version makes its notes and unread badge available to users.

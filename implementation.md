@@ -229,3 +229,11 @@ Profile changes use the existing settings action. Idle countdowns resize immedia
 An idempotent database initialization creates `calendar_events` with an account/date index. The authenticated `/api/events` endpoints provide date-range reads and title/date/notes CRUD with the same limits as tasks and account ownership checks on every query. Events remain separate from `todos`, so task ordering, completion counts, and achievement calculations never include reminders.
 
 The shared editor preserves fields while switching Task/Event. Existing entries use `POST /api/todos/:id/convert` or `POST /api/events/:id/convert`; an insert and delete occur in one transaction so failed conversions retain the source. Event-to-task conversions append an incomplete task to the destination date. API tests cover validation, persistence, ownership, separation from tasks, conversion, and removal. Timer and Settings profile dropdowns share rounded frame and inset selection styles.
+
+## In-app release history
+
+`server/releaseHistory.ts` is the release manifest. IDs increase monotonically and published entries remain stable. Release versions agree with the package metadata and app label. The release-note project rule requires a new entry/version when shipping user-visible changes; the manifest is deployed with the server, without a runtime Git dependency.
+
+Authenticated `GET /api/updates` returns the complete newest-first history and the loaded high-water marker. `GET /api/updates/unread-count` counts entries newer than the account's marker. `POST /api/updates/seen` validates the loaded marker and advances it with SQL MAX so stale requests cannot restore read badges or acknowledge later releases. Markers persist in the idempotently created `release_seen` table. All accounts use their own authenticated identity; submitted user IDs are ignored.
+
+UpdatesView fetches notes before acknowledging them, preserves the badge on load failure, reports acknowledgment failures with a retry, and cancels stale account/page callbacks. The sidebar polls per account and invalidates older badge requests after acknowledgment. API tests cover both roles, persistence, invalid markers, forged identity, and monotonic snapshot acknowledgment. Docker runtime packaging includes the shared timer-profile module used by settings validation.

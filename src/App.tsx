@@ -24,7 +24,8 @@ import type { TimerEvent } from "./lib/timerMachine";
 import LongBreakPrompt from "./components/LongBreakPrompt";
 import BreakDuration from "./components/BreakDuration";
 import FeedbackView from './components/FeedbackView';
-import {MessageSquare} from 'lucide-react';
+import {MessageSquare,Sparkles} from 'lucide-react';
+import UpdatesView from './components/UpdatesView';
 
 export default function App() {
   const [fontSize, setFontSize] = useState(() => {
@@ -38,9 +39,10 @@ export default function App() {
   const [taskDetailsRequested,setTaskDetailsRequested]=useState(false);
   const [newRegistrations,setNewRegistrations]=useState(0);
   const [unreadFeedback,setUnreadFeedback]=useState(0);
+  const [unreadUpdates,setUnreadUpdates]=useState(0);
   const [usersListVersion,setUsersListVersion]=useState(0);
   const [sessions, setSessions] = useState<Session[]>([]);
-  const [view, setView] = useState<"timer" | "dashboard" | "list" | "info" | "users" | "todos" | "settings" | "feedback">("timer");
+  const [view, setView] = useState<"timer" | "dashboard" | "list" | "info" | "users" | "todos" | "settings" | "feedback" | "updates">("timer");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -57,6 +59,7 @@ export default function App() {
   const mainTaskInput=useRef<HTMLInputElement>(null);
   const topicInput=useRef<HTMLInputElement>(null);
   const feedbackCountRequest=useRef(0);
+  const updatesCountRequest=useRef(0);
   currentUserId.current = user?.id;
   const refreshRegistrationCount=()=>{
     const owner=user?.id;
@@ -79,6 +82,26 @@ export default function App() {
     window.addEventListener('focus',refreshRegistrationCount);
     return()=>{clearInterval(interval);window.removeEventListener('focus',refreshRegistrationCount);};
   },[user?.id,user?.role]);
+
+  const updateUpdatesCount=(count:number)=>{
+    if(currentUserId.current===user?.id){updatesCountRequest.current++;setUnreadUpdates(count);}
+  };
+  useEffect(()=>{
+    setUnreadUpdates(0);updatesCountRequest.current++;
+    if(!user)return;
+    let cancelled=false;
+    const owner=user.id;
+    function refreshUpdatesCount() {
+      const request=++updatesCountRequest.current;
+      api<{count:number}>('/updates/unread-count').then(({count})=>{
+        if(!cancelled&&currentUserId.current===owner&&request===updatesCountRequest.current)setUnreadUpdates(count);
+      }).catch(()=>{});
+    }
+    refreshUpdatesCount();
+    const interval=setInterval(refreshUpdatesCount,30_000);
+    window.addEventListener('focus',refreshUpdatesCount);
+    return()=>{cancelled=true;clearInterval(interval);window.removeEventListener('focus',refreshUpdatesCount);};
+  },[user?.id]);
 
   useEffect(() => {
     document.documentElement.style.fontSize = `${fontSize}px`;
@@ -309,6 +332,7 @@ export default function App() {
           {user.role === 'admin' && <NavButton active={view === 'users'} onClick={()=>{setView('users');setUsersListVersion(value=>value+1);}} icon={<UserIcon size={19}/>} label="Users" badge={newRegistrations}/>}
           <NavButton active={view === 'settings'} onClick={()=>setView('settings')} icon={<SettingsIcon size={19}/>} label="Settings"/>
           <NavButton active={view === 'feedback'} onClick={()=>setView('feedback')} icon={<MessageSquare size={19}/>} label="Feedback" badge={user.role==='admin'?unreadFeedback:0} badgeLabel={`${unreadFeedback} unread feedback messages`}/>
+          <NavButton active={view==='updates'} onClick={()=>setView('updates')} icon={<Sparkles size={19}/>} label="Updates" badge={unreadUpdates} badgeLabel={`${unreadUpdates} unread ${unreadUpdates===1?'update':'updates'}`}/>
         </nav>
       </aside>
       <div className="workspace" inert={timer.awaitingLongBreak}>
@@ -335,6 +359,7 @@ export default function App() {
         isDarkMode={isDarkMode}
         />}
         {view === 'todos' && <TodoView key={user.id}/> }
+        {view === 'updates' && <UpdatesView key={user.id} onUnreadChange={updateUpdatesCount}/>}
         {view === 'feedback' && <FeedbackView isAdmin={user.role==='admin'} onUnreadChange={updateFeedbackCount}/>}
         {view === 'users' && user.role === 'admin' && <UsersView refreshVersion={usersListVersion} currentUserId={user.id} onRegistrationsSeen={refreshRegistrationCount} onOwnPasswordReset={() => {toggleTimer(false);setUser(null);setSessions([]);setIsInitialSyncDone(false);setView('timer');}} />}
         <AnimatePresence mode="wait">

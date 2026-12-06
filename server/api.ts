@@ -3,6 +3,7 @@ import { randomBytes, randomUUID, createHash, scrypt as scryptCallback, timingSa
 import { promisify } from 'node:util';
 import { existsSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import path from 'node:path';
+import {RELEASES,LATEST_RELEASE} from './releaseHistory.ts';
 import {validTimerProfiles} from '../src/lib/timerProfiles.ts';
 import type { Database } from './database.ts';
 import {createRegistrationRouter,registrationEnabled} from './registration.ts';
@@ -131,6 +132,18 @@ export function createApi(db: Database, setupFile = path.resolve('.data/setup-co
     if (!user) return next(new HttpError(401,'Please sign in.'));
     res.locals.user=user; next();
   });
+  const releaseSeenThrough=(userId:string)=>Number(db.prepare('SELECT through_id FROM release_seen WHERE user_id=?').get(userId)?.through_id??0);
+  const unreadUpdates=(userId:string)=>{const seen=releaseSeenThrough(userId);return RELEASES.filter(release=>release.id>seen).length;};
+  api.get('/updates',(_req,res)=>{
+    res.json({items:[...RELEASES].reverse(),through_id:LATEST_RELEASE.id,seen_through_id:releaseSeenThrough(res.locals.user.id)});
+  });
+  api.get('/updates/unread-count',(_req,res)=>res.json({count:unreadUpdates(res.locals.user.id)}));
+  api.post('/updates/seen',route((req,res)=>{
+    const through=req.body.through_id;
+    if(!Number.isSafeInteger(through)||through<0||(through!==0&&!RELEASES.some(release=>release.id===through)))throw new HttpError(400,'Invalid release marker.');
+    db.prepare('INSERT INTO release_seen (user_id,through_id) VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET through_id=MAX(through_id,excluded.through_id)').run(res.locals.user.id,through);
+    res.json({count:unreadUpdates(res.locals.user.id)});
+  }));
   api.use('/users', (_req,res,next) => next(res.locals.user.role === 'admin' ? undefined : new HttpError(403,'Administrator access required.')));
   api.get('/users/registrations',(_req,res)=>{
     const seen=db.prepare('SELECT through_id FROM registration_seen WHERE admin_id=?').get(res.locals.user.id)?.through_id??0;

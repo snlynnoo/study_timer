@@ -1,0 +1,13 @@
+---
+description: Keep in-app Updates and release versions current when shipping features or fixes
+alwaysApply: true
+---
+
+# Release notes
+
+When shipping user-visible features, improvements, or fixes:
+- Add or update the unreleased entry in `server/releaseHistory.ts` with concise user-facing changes. Before committing a release, give it a new semantic version and the release date.
+- Append a monotonically increasing release ID. Never reuse IDs or rewrite published entries; read markers depend on stable IDs.
+- Keep `package.json`, `package-lock.json`, and `src/lib/appInfo.ts` aligned with the latest release version.
+- Run the release-history/API tests. Existing users should get a new Updates badge for each new release; opening the page acknowledges only the loaded release IDs.
+- Include release notes and version changes in the same commit as the feature or fix. Group related changes from one release into one entry.
