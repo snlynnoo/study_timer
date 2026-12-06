@@ -161,6 +161,10 @@ Administrators also see the unread message count beside **Feedback** in the side
 
 **Settings**, directly below Users for administrators, opens as a workspace page and saves changes automatically. You can configure work/short/long durations, dark appearance while the timer runs, mode colors, sound enablement, alert sound, repeat count, and volume. Duration controls accept 1–1440 minutes. Changing a duration does not resize a session already started.
 
+The existing duration setup is called **Pomado**. Use the **+ Add timer profile** button beside **Timer durations (minutes)** to create a named profile with Work, Short, and Long durations. Choose a profile under **Edit timer profile** to adjust its durations. Names must be unique and can contain up to 50 characters; each account can save up to 20 profiles.
+
+On the Timer page, choose **Timer profile** on the left; the Work/Short Break/Long Break controls are on the right. Your profile choice is saved to your account. Switching profiles updates an idle timer immediately. A started or paused session retains its remaining time and original focus duration; the selected profile applies to subsequent periods. Select **Reset timer** explicitly to use the selected profile immediately and discard the unfinished countdown. Dark mode, sounds, and colors are shared across profiles.
+
 Use the header's **Text size** controls to increase/decrease text size or **Reset** to 100%. This browser preference applies to sign-in and workspace views. The available base size is 14–22 pixels, with 16 pixels as the default.
 
 The header clock uses local time in 24-hour `HH:mm` format. The Guide explains the focus cycle using your configured durations. Sounds require the external audio asset to load and browser playback to be allowed; desktop notifications require previously granted browser permission.
@@ -219,3 +223,9 @@ The older [README_DEPLOY.md](README_DEPLOY.md) covers a previous Firebase/Vercel
 - **API errors under preview/static hosting:** use the Express server command above so `/api` is available.
 
 For development conventions and verification coverage, see [implementation.md](implementation.md) and [AGENTS.md](AGENTS.md).
+
+## Calendar events
+
+Use **+ Add** on the To-do page and choose **Task** or **Event** in the editor. Both accept a title, date, and optional notes; switching types keeps the entered details. Events appear in their own reminder section, have no completion checkbox, and are excluded from task counts and achievement. A small red flag beneath a calendar date indicates at least one event without changing the calendar grid spacing.
+
+Existing tasks and events can be edited, moved to another date, converted to the other type, or removed. Converting an event to a task creates an incomplete task.

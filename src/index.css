@@ -275,3 +275,16 @@ input {min-width:0}
 .study-dark .todo-message {background:#1e3934;border-color:#3a6254;color:#b4d3c5}
 @media(max-width:1150px){.todo-layout {grid-template-columns:minmax(0,1fr)}.todo-calendar {max-width:560px;width:100%}.calendar-day {min-height:54px}}
 @media(max-width:640px){.header-clock {flex-wrap:wrap;justify-content:flex-end;gap:7px;font-size:.8125rem}.header-clock strong {font-size:.9375rem;padding-left:8px}.todo-title {align-items:flex-start;gap:10px}.todo-title h1 {font-size:1.5rem}.todo-title p {font-size:.875rem}.todo-calendar,.todo-day {padding:18px 14px;border-radius:15px}.calendar-heading {margin-bottom:20px;flex-wrap:wrap}.calendar-weekdays {font-size:.75rem;gap:1px}.calendar-days {gap:2px}.calendar-day {min-height:52px;font-size:.875rem}.calendar-legend {font-size:.75rem}.todo-layout {gap:18px}.todo-item {padding:13px 10px;gap:9px;flex-wrap:wrap}.todo-item-actions {margin-left:auto}.todo-editor {padding:15px}.todo-day-heading {gap:14px}.todo-day-heading h2 {font-size:1rem}.todo-add {padding:9px 11px}}
+
+.todo-calendar-column {min-width:0}
+.day-task-count .day-event-flag {color:#dc3545;flex-shrink:0}
+.day-events {margin-bottom:22px}
+.day-events>h3 {display:flex;align-items:center;gap:7px;font-size:.875rem;font-weight:600;margin-bottom:12px;color:var(--muted)}
+.day-events>h3>svg,.event-icon {color:#dc3545;flex-shrink:0}
+.day-events>h3>span {font-weight:400}
+.event-item {margin-top:10px}
+.event-icon {margin-top:4px}
+
+.entry-kind-switch {display:flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:10px;background:var(--surface);width:fit-content}
+.entry-kind-switch button {display:flex;align-items:center;gap:7px;padding:8px 16px;border-radius:7px;font-size:.875rem;color:var(--muted)}
+.entry-kind-switch button[aria-pressed="true"] {background:var(--palette-blue-soft,#e9effb);color:var(--palette-blue,#3b5fa6);font-weight:600}

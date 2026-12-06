@@ -1,6 +1,7 @@
-import React from "react";
-import { Check, Volume2 } from "lucide-react";
-import { TimerSettings, ThemeSettings, SoundSettings } from "../types";
+import React,{useState} from "react";
+import { Check, Volume2, Plus, X } from "lucide-react";
+import { TimerSettings, ThemeSettings, SoundSettings, TimerMode } from "../types";
+import {normalizeTimerSettings,updateTimerProfile,addTimerProfile,MAX_TIMER_PROFILES} from "../lib/timerProfiles";
 import { TIMER_THEME_OPTIONS } from "../lib/palette";
 
 interface SettingsPageProps {
@@ -36,10 +37,23 @@ export default function SettingsPage({
   isSyncing,
   isDarkMode,
 }: SettingsPageProps) {
-
-  const handleDurationChange = (key: keyof TimerSettings, value: string) => {
+  const [editingId,setEditingId]=useState(settings.activeProfileId??'pomado');
+  const [adding,setAdding]=useState(false);
+  const [profileName,setProfileName]=useState('');
+  const [newDurations,setNewDurations]=useState({work:25,shortBreak:5,longBreak:15});
+  const [profileError,setProfileError]=useState('');
+  const profiles=normalizeTimerSettings(settings).profiles;
+  const editing=profiles.find(profile=>profile.id===editingId)??profiles[0];
+  function createProfile(event:React.FormEvent) {
+    event.preventDefault();
+    try {
+      const profile={id:crypto.randomUUID(),name:profileName,...newDurations};
+      onSettingsChange(addTimerProfile(settings,profile));setEditingId(profile.id);setAdding(false);setProfileError('');
+    }catch(error:any){setProfileError(error.message);}
+  }
+  const handleDurationChange = (key: TimerMode, value: string) => {
     const numValue = parseInt(value) || 0;
-    if(numValue>=1&&numValue<=1440)onSettingsChange({ ...settings, [key]: numValue });
+    if(numValue>=1&&numValue<=1440)onSettingsChange(updateTimerProfile(settings,editing.id,{[key]:numValue}));
   };
 
   const handleColorChange = (key: keyof ThemeSettings, color: string) => {
@@ -63,23 +77,31 @@ export default function SettingsPage({
       <div className="settings-content">
             {/* Timer Settings */}
             <section>
-              <h3 className="settings-section-title mb-4">
-                Timer durations (minutes)
-              </h3>
+              <div className="timer-profiles-heading"><h3 className="settings-section-title">Timer durations (minutes)</h3>
+                <button type="button" className="add-timer-profile" aria-label="Add timer profile" title="Add timer profile" aria-expanded={adding} disabled={profiles.length>=MAX_TIMER_PROFILES} onClick={()=>{setAdding(!adding);setProfileError('');setProfileName('');setNewDurations({work:editing.work,shortBreak:editing.shortBreak,longBreak:editing.longBreak});}}><Plus size={20}/></button>
+              </div>
+              {adding&&<form className="timer-profile-form" onSubmit={createProfile}>
+                <div className="timer-profiles-heading"><h4>New timer profile</h4><button type="button" aria-label="Close new profile" onClick={()=>setAdding(false)}><X size={18}/></button></div>
+                <label htmlFor="timer-profile-name">Profile name</label><input id="timer-profile-name" required maxLength={50} value={profileName} onChange={event=>setProfileName(event.target.value)} placeholder="For example, Deep work"/>
+                <div className="grid grid-cols-3 gap-4">{(['work','shortBreak','longBreak'] as const).map((key,index)=><DurationInput key={key} label={['Work','Short','Long'][index]} ariaLabel={`New profile ${['work','short','long'][index]} duration in minutes`} value={newDurations[key]} onChange={value=>setNewDurations(previous=>({...previous,[key]:Number(value)}))}/>)}</div>
+                {profileError&&<p role="alert" className="timer-profile-error">{profileError}</p>}
+                <button type="submit" className="save-timer-profile">Save profile</button>
+              </form>}
+              <label className="settings-profile-select" htmlFor="settings-timer-profile">Edit timer profile<span className="mode-tabs timer-profile-dropdown"><select className="mode-button selected" id="settings-timer-profile" value={editing.id} onChange={event=>setEditingId(event.target.value)}>{profiles.map(profile=><option key={profile.id} value={profile.id}>{profile.name}</option>)}</select></span></label>
               <div className="grid grid-cols-3 gap-4 mb-6">
                 <DurationInput
                   label="Work"
-                  value={settings.work}
+                  value={editing.work}
                   onChange={(v) => handleDurationChange("work", v)}
                 />
                 <DurationInput
                   label="Short"
-                  value={settings.shortBreak}
+                  value={editing.shortBreak}
                   onChange={(v) => handleDurationChange("shortBreak", v)}
                 />
                 <DurationInput
                   label="Long"
-                  value={settings.longBreak}
+                  value={editing.longBreak}
                   onChange={(v) => handleDurationChange("longBreak", v)}
                 />
               </div>
@@ -229,10 +251,13 @@ export default function SettingsPage({
 
 function DurationInput({
   label,
+  ariaLabel,
   value,
   onChange,
 }: {
+  key?:string;
   label: string;
+  ariaLabel?:string;
   value: number;
   onChange: (v: string) => void;
 }) {
@@ -241,12 +266,12 @@ function DurationInput({
       <label className="text-xs font-bold text-gray-500">{label}</label>
       <input
         type="number"
-        aria-label={`${label} duration in minutes`}
+        aria-label={ariaLabel??`${label} duration in minutes`}
         min="1"
         max="1440"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full px-4 py-3 bg-gray-100 rounded-xl font-bold text-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-200 transition-all"
+        className="timer-duration-input w-full px-4 py-3 bg-gray-100 rounded-xl font-bold text-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-200 transition-all"
       />
     </div>
   );

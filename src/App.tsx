@@ -17,6 +17,7 @@ import TextSizeControl from "./components/TextSizeControl";
 import TodoView from "./components/TodoView";
 import LiveClock from "./components/LiveClock";
 import UserMenu from "./components/UserMenu";
+import {normalizeTimerSettings,selectTimerProfile} from "./lib/timerProfiles";
 import { normalizeTimerTheme, timerColor } from "./lib/palette";
 import { usePomodoroTimer } from "./hooks/usePomodoroTimer";
 import type { TimerEvent } from "./lib/timerMachine";
@@ -48,7 +49,7 @@ export default function App() {
   const [isSettingsSyncing, setIsSettingsSyncing] = useState(false);
 
 
-  const [settings, setSettings] = useState<TimerSettings>({ work: 25, shortBreak: 5, longBreak: 15, darkModeWhenRunning: false });
+  const [settings, setSettings] = useState<TimerSettings>(()=>normalizeTimerSettings({ work: 25, shortBreak: 5, longBreak: 15, darkModeWhenRunning: false }));
   const [theme, setTheme] = useState<ThemeSettings>({ work: "bg-indigo-900", shortBreak: "bg-yellow-400", longBreak: "bg-green-500" });
   const [sound, setSound] = useState<SoundSettings>({ enabled: true, type: "https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3", volume: 0.5, repeatCount: 1 });
   const lastLocalChangeRef = useRef<number>(0);
@@ -86,7 +87,7 @@ export default function App() {
 
   const signedIn = (account: LocalUser) => {
     setIsInitialSyncDone(false);
-    setSettings({work:25,shortBreak:5,longBreak:15,darkModeWhenRunning:false});
+    setSettings(normalizeTimerSettings({work:25,shortBreak:5,longBreak:15,darkModeWhenRunning:false}));
     setTheme({work:"bg-indigo-900",shortBreak:"bg-yellow-400",longBreak:"bg-green-500"});
     setSound({enabled:true,type:"https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3",volume:0.5,repeatCount:1});
     setView("timer"); setMainTask(""); setTopic(""); setTaskDetailsRequested(false); setError(null); setUser(account);
@@ -121,7 +122,7 @@ export default function App() {
     let cancelled = false;
     api('/settings').then(data => {
       if (cancelled) return;
-      if (data?.timer) setSettings({...data.timer,darkModeWhenRunning:data.timer.darkModeWhenRunning ?? false});
+      if (data?.timer) setSettings(normalizeTimerSettings(data.timer));
       if (data?.theme) setTheme(normalizeTimerTheme(data.theme));
       if (data?.sound) setSound(data.sound);
       setIsInitialSyncDone(true);
@@ -353,11 +354,19 @@ export default function App() {
               <div className="focus-grid">
                 <section className="timer-stage">
                   <div className="timer-topline"><span><span className={isActive ? 'live-dot active' : 'live-dot'}/>{isActive ? 'IN THE FLOW' : 'YOUR NEXT FOCUS SESSION'}</span><span className="timer-number">SESSION {timer.cycleStep} / 4</span></div>
+                  <div className="timer-options-row">
+                    <div className="mode-tabs timer-profile-dropdown">
+                      <select className="mode-button selected" aria-label="Timer profile" disabled={!isInitialSyncDone||timer.awaitingLongBreak} value={settings.activeProfileId??'pomado'} onChange={event=>setSettings(previous=>selectTimerProfile(previous,event.target.value))}>
+                        {normalizeTimerSettings(settings).profiles.map(profile=><option key={profile.id} value={profile.id}>{profile.name}</option>)}
+                      </select>
+                    </div>
                   <div className="mode-tabs" role="group" aria-label="Timer mode">
                     <ModeButton active={mode==='work'} onClick={()=>setMode('work')} label="Work"/>
                     <ModeButton active={mode==='shortBreak'} onClick={()=>setMode('shortBreak')} label="Short Break"/>
                     <ModeButton active={mode==='longBreak'} onClick={()=>setMode('longBreak')} label="Long Break"/>
                   </div>
+                  </div>
+                  {timer.duration!==settings[mode]&&<p className="timer-profile-note">Your current session keeps its remaining time. Reset the timer to use this profile now.</p>}
                   <Timer mode={mode} duration={timer.duration} timeLeft={timeLeft} isActive={isActive} onToggle={startOrPauseTimer} onReset={resetTimer} disabled={!isInitialSyncDone||timer.awaitingLongBreak} theme={theme}/>
                   {(isSyncing||lastSyncStatus==='error')&&<div className="timer-bottomline" role="status"><span className="timer-bottom-dot"/>{isSyncing?'Saving your session…':'Could not save your session'}</div>}
                 </section>

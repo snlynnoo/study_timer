@@ -3,6 +3,7 @@ import { randomBytes, randomUUID, createHash, scrypt as scryptCallback, timingSa
 import { promisify } from 'node:util';
 import { existsSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import path from 'node:path';
+import {validTimerProfiles} from '../src/lib/timerProfiles.ts';
 import type { Database } from './database.ts';
 import {createRegistrationRouter,registrationEnabled} from './registration.ts';
 import {createRecoveryRouter} from './recovery.ts';
@@ -243,6 +244,56 @@ export function createApi(db: Database, setupFile = path.resolve('.data/setup-co
     if (!result.changes) throw new HttpError(404,'Session not found.');
     res.json({ok:true});
   }));
+  const eventValues = (body: Row) => {
+    const title=text(body.title,200).trim();
+    if(!title)throw new HttpError(400,'Enter an event title.');
+    return [dateValue(body.date),title,text(body.notes ?? '',4000).trim()];
+  };
+  api.get('/events',route((req,res)=>{
+    const from=dateValue(req.query.from),to=dateValue(req.query.to);
+    if(from>to)throw new HttpError(400,'The end date must follow the start date.');
+    res.json(db.prepare('SELECT * FROM calendar_events WHERE user_id=? AND date>=? AND date<=? ORDER BY date,created_at,id').all(res.locals.user.id,from,to));
+  }));
+  api.post('/events',route((req,res)=>{
+    const id=randomUUID(),values=eventValues(req.body),timestamp=now();
+    db.prepare('INSERT INTO calendar_events (id,user_id,date,title,notes,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(id,res.locals.user.id,...values,timestamp,timestamp);
+    res.status(201).json(db.prepare('SELECT * FROM calendar_events WHERE id=? AND user_id=?').get(id,res.locals.user.id));
+  }));
+  api.patch('/events/:id',route((req,res)=>{
+    const existing=db.prepare('SELECT * FROM calendar_events WHERE id=? AND user_id=?').get(req.params.id,res.locals.user.id) as Row|undefined;
+    if(!existing)throw new HttpError(404,'Event not found.');
+    const body={...existing};
+    for(const field of ['date','title','notes'])if(req.body[field]!==undefined)body[field]=req.body[field];
+    db.prepare('UPDATE calendar_events SET date=?,title=?,notes=?,updated_at=? WHERE id=? AND user_id=?').run(...eventValues(body),now(),req.params.id,res.locals.user.id);
+    res.json(db.prepare('SELECT * FROM calendar_events WHERE id=? AND user_id=?').get(req.params.id,res.locals.user.id));
+  }));
+  api.delete('/events/:id',route((req,res)=>{
+    if(!db.prepare('DELETE FROM calendar_events WHERE id=? AND user_id=?').run(req.params.id,res.locals.user.id).changes)throw new HttpError(404,'Event not found.');
+    res.json({ok:true});
+  }));
+  // Convert in one transaction so a failed save never loses or duplicates an entry.
+  for(const source of ['todos','events'] as const){
+    api.post(`/${source}/:id/convert`,route((req,res)=>{
+      const sourceTable=source==='todos'?'todos':'calendar_events';
+      const existing=db.prepare(`SELECT * FROM ${sourceTable} WHERE id=? AND user_id=?`).get(req.params.id,res.locals.user.id) as Row|undefined;
+      if(!existing)throw new HttpError(404,'Entry not found.');
+      const values=eventValues(req.body),timestamp=now();
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        if(source==='todos'){
+          db.prepare('INSERT INTO calendar_events (id,user_id,date,title,notes,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(existing.id,res.locals.user.id,...values,existing.created_at,timestamp);
+        }else{
+          const position=(db.prepare('SELECT COALESCE(MAX(sort_order),-1)+1 AS position FROM todos WHERE user_id=? AND date=?').get(res.locals.user.id,values[0]) as Row).position;
+          db.prepare('INSERT INTO todos (id,user_id,date,title,notes,completed,created_at,updated_at,sort_order) VALUES (?,?,?,?,?,0,?,?,?)').run(existing.id,res.locals.user.id,...values,existing.created_at,timestamp,position);
+        }
+        db.prepare(`DELETE FROM ${sourceTable} WHERE id=? AND user_id=?`).run(existing.id,res.locals.user.id);
+        db.exec('COMMIT');
+      }catch(error){db.exec('ROLLBACK');throw error;}
+      const target=source==='todos'?'calendar_events':'todos';
+      const saved=db.prepare(`SELECT * FROM ${target} WHERE id=? AND user_id=?`).get(existing.id,res.locals.user.id) as Row;
+      res.json(source==='events'?{...saved,completed:!!saved.completed}:saved);
+    }));
+  }
   const safeTodo = (row: Row) => ({...row,completed:!!row.completed});
   const todoValues = (body: Row) => {
     const title=text(body.title,200).trim();
@@ -359,6 +410,7 @@ export function createApi(db: Database, setupFile = path.resolve('.data/setup-co
   api.put('/settings', route((req,res) => {
     const {timer,theme,sound}=req.body;
     if (!timer || !theme || !sound || !['work','shortBreak','longBreak'].every(k => typeof timer[k] === 'number' && timer[k]>0 && timer[k]<=1440 && typeof theme[k] === 'string' && /^bg-[a-z]+-\d{2,3}$/.test(theme[k])) || typeof timer.darkModeWhenRunning !== 'boolean' || typeof sound.enabled !== 'boolean' || typeof sound.type !== 'string' || !sound.type.startsWith('https://') || !Number.isFinite(sound.volume) || sound.volume<0 || sound.volume>1 || !Number.isInteger(sound.repeatCount) || sound.repeatCount<1 || sound.repeatCount>20) throw new HttpError(400,'Invalid settings.');
+    if(!validTimerProfiles(timer))throw new HttpError(400,'Invalid timer profiles.');
     db.prepare('INSERT INTO user_settings VALUES (?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET timer=excluded.timer,theme=excluded.theme,sound=excluded.sound,updated_at=excluded.updated_at').run(res.locals.user.id,JSON.stringify(timer),JSON.stringify(theme),JSON.stringify(sound),now());
     res.json({ok:true});
   }));
