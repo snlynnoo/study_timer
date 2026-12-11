@@ -28,7 +28,17 @@ test('events persist separately, enforce ownership and validation, and convert a
     assert.equal((await call('/events?from=2026-12-01&to=2026-12-31')).status,401);
     for(const body of [{...draft,title:' '},{...draft,date:'2026-02-30'},{...draft,notes:'x'.repeat(4001)}])assert.equal((await call('/events','POST',body,cookie)).status,400);
     const created=await call('/events','POST',draft,cookie);assert.equal(created.status,201);const id=created.data.id;
-    assert.equal(created.data.completed,undefined);
+    assert.equal(created.data.completed,undefined);assert.equal(created.data.flag_color,'red');
+    for(const flag_color of ['red','blue','teal','orange','green']){
+      const colored=await call('/events','POST',{...draft,flag_color},cookie);assert.equal(colored.status,201);assert.equal(colored.data.flag_color,flag_color);
+      await call(`/events/${colored.data.id}`,'DELETE',{},cookie);
+    }
+    for(const flag_color of ['purple',null,{}]){
+      assert.equal((await call('/events','POST',{...draft,flag_color},cookie)).status,400);
+      assert.equal((await call(`/events/${id}`,'PATCH',{flag_color},cookie)).status,400);
+    }
+    assert.equal((await call(`/events/${id}`,'PATCH',{flag_color:'blue'},cookie)).data.flag_color,'blue');
+    assert.equal((await call(`/events/${id}`,'PATCH',{title:draft.title},cookie)).data.flag_color,'blue');
     assert.deepEqual((await call('/todos?from=2026-12-01&to=2026-12-31','GET',undefined,cookie)).data,[]);
     assert.deepEqual((await call('/events?from=2026-12-01&to=2026-12-31','GET',undefined,member)).data,[]);
     for(const [method,url,body] of [['PATCH',`/events/${id}`,draft],['DELETE',`/events/${id}`,{}],['POST',`/events/${id}/convert`,draft]] as const)assert.equal((await call(url,method,body,member)).status,404);
@@ -37,9 +47,9 @@ test('events persist separately, enforce ownership and validation, and convert a
     assert.equal(db.prepare('SELECT count(*) AS count FROM calendar_events').get()!.count,0);
     assert.equal((await call(`/todos/${id}/convert`,'POST',{...draft,title:''},cookie)).status,400);
     assert.equal(db.prepare('SELECT count(*) AS count FROM todos').get()!.count,1);
-    assert.equal((await call(`/todos/${id}/convert`,'POST',draft,cookie)).status,200);
+    assert.equal((await call(`/todos/${id}/convert`,'POST',{...draft,flag_color:'orange'},cookie)).status,200);
     assert.equal(db.prepare('SELECT count(*) AS count FROM todos').get()!.count,0);
-    const reopened=openDatabase(filename);assert.equal(reopened.prepare('SELECT title FROM calendar_events WHERE id=?').get(id)!.title,draft.title);reopened.close();
+    const reopened=openDatabase(filename);assert.equal(reopened.prepare('SELECT title FROM calendar_events WHERE id=?').get(id)!.title,draft.title);assert.equal(reopened.prepare('SELECT flag_color FROM calendar_events WHERE id=?').get(id)!.flag_color,'orange');reopened.close();
     assert.equal((await call(`/events/${id}`,'DELETE',{},cookie)).status,200);
     assert.deepEqual((await call('/events?from=2026-12-01&to=2026-12-31','GET',undefined,cookie)).data,[]);
   }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));db.close();rmSync(dir,{recursive:true,force:true});}

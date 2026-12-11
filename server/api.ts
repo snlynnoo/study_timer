@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import { existsSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import path from 'node:path';
 import {RELEASES,LATEST_RELEASE} from './releaseHistory.ts';
+import {isEventFlagColor} from '../src/lib/calendarEvents.ts';
 import {validTimerProfiles} from '../src/lib/timerProfiles.ts';
 import type { Database } from './database.ts';
 import {createRegistrationRouter,registrationEnabled} from './registration.ts';
@@ -257,6 +258,11 @@ export function createApi(db: Database, setupFile = path.resolve('.data/setup-co
     if (!result.changes) throw new HttpError(404,'Session not found.');
     res.json({ok:true});
   }));
+  const eventFlagValue=(value:unknown)=>{
+    if(value===undefined)return 'red';
+    if(!isEventFlagColor(value))throw new HttpError(400,'Choose a valid event flag color.');
+    return value;
+  };
   const eventValues = (body: Row) => {
     const title=text(body.title,200).trim();
     if(!title)throw new HttpError(400,'Enter an event title.');
@@ -269,15 +275,15 @@ export function createApi(db: Database, setupFile = path.resolve('.data/setup-co
   }));
   api.post('/events',route((req,res)=>{
     const id=randomUUID(),values=eventValues(req.body),timestamp=now();
-    db.prepare('INSERT INTO calendar_events (id,user_id,date,title,notes,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(id,res.locals.user.id,...values,timestamp,timestamp);
+    db.prepare('INSERT INTO calendar_events (id,user_id,date,title,notes,created_at,updated_at,flag_color) VALUES (?,?,?,?,?,?,?,?)').run(id,res.locals.user.id,...values,timestamp,timestamp,eventFlagValue(req.body.flag_color));
     res.status(201).json(db.prepare('SELECT * FROM calendar_events WHERE id=? AND user_id=?').get(id,res.locals.user.id));
   }));
   api.patch('/events/:id',route((req,res)=>{
     const existing=db.prepare('SELECT * FROM calendar_events WHERE id=? AND user_id=?').get(req.params.id,res.locals.user.id) as Row|undefined;
     if(!existing)throw new HttpError(404,'Event not found.');
     const body={...existing};
-    for(const field of ['date','title','notes'])if(req.body[field]!==undefined)body[field]=req.body[field];
-    db.prepare('UPDATE calendar_events SET date=?,title=?,notes=?,updated_at=? WHERE id=? AND user_id=?').run(...eventValues(body),now(),req.params.id,res.locals.user.id);
+    for(const field of ['date','title','notes','flag_color'])if(req.body[field]!==undefined)body[field]=req.body[field];
+    db.prepare('UPDATE calendar_events SET date=?,title=?,notes=?,updated_at=?,flag_color=? WHERE id=? AND user_id=?').run(...eventValues(body),now(),eventFlagValue(body.flag_color),req.params.id,res.locals.user.id);
     res.json(db.prepare('SELECT * FROM calendar_events WHERE id=? AND user_id=?').get(req.params.id,res.locals.user.id));
   }));
   api.delete('/events/:id',route((req,res)=>{
@@ -294,7 +300,7 @@ export function createApi(db: Database, setupFile = path.resolve('.data/setup-co
       db.exec('BEGIN IMMEDIATE');
       try {
         if(source==='todos'){
-          db.prepare('INSERT INTO calendar_events (id,user_id,date,title,notes,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(existing.id,res.locals.user.id,...values,existing.created_at,timestamp);
+          db.prepare('INSERT INTO calendar_events (id,user_id,date,title,notes,created_at,updated_at,flag_color) VALUES (?,?,?,?,?,?,?,?)').run(existing.id,res.locals.user.id,...values,existing.created_at,timestamp,eventFlagValue(req.body.flag_color));
         }else{
           const position=(db.prepare('SELECT COALESCE(MAX(sort_order),-1)+1 AS position FROM todos WHERE user_id=? AND date=?').get(res.locals.user.id,values[0]) as Row).position;
           db.prepare('INSERT INTO todos (id,user_id,date,title,notes,completed,created_at,updated_at,sort_order) VALUES (?,?,?,?,?,0,?,?,?)').run(existing.id,res.locals.user.id,...values,existing.created_at,timestamp,position);

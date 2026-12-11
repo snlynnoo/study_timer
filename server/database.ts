@@ -70,6 +70,8 @@ export function openDatabase(filename = process.env.DATABASE_PATH || path.resolv
   const replyColumns=db.prepare('PRAGMA table_info(feedback_replies)').all();
   if(replyColumns.some(column=>column.name==='admin_id'))db.exec('ALTER TABLE feedback_replies RENAME COLUMN admin_id TO sender_id');
   if(!replyColumns.some(column=>column.name==='sender_role'))db.exec("ALTER TABLE feedback_replies ADD COLUMN sender_role TEXT NOT NULL DEFAULT 'admin' CHECK(sender_role IN ('admin','user'))");
+  const eventColumns=db.prepare('PRAGMA table_info(calendar_events)').all();
+  if(!eventColumns.some(column=>column.name==='flag_color'))db.exec("ALTER TABLE calendar_events ADD COLUMN flag_color TEXT NOT NULL DEFAULT 'red' CHECK(flag_color IN ('red','blue','teal','orange','green'))");
   const todoColumns=db.prepare('PRAGMA table_info(todos)').all();
   if(!todoColumns.some(column=>column.name==='sort_order'))db.exec('ALTER TABLE todos ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0');
   const columns=db.prepare('PRAGMA table_info(sessions)').all();

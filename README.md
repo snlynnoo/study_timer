@@ -60,6 +60,8 @@ NODE_ENV=production npm start
 
 Open **To-do** above Guide in the sidebar. Select a calendar date to see its tasks, then use **Add task**, the edit pencil, or the remove button. Tasks can include notes, be moved to another date, and be marked complete. Removing a task asks for confirmation. Each account sees only its own tasks, saved in the local SQLite `todos` table.
 
+Use **+ Add → Event** for calendar events. Choose a red, blue, teal, orange, or green flag to group events; flags appear in the calendar and its Events legend. Existing events keep their red flags. Below the calendar, **Upcoming events** lists today and all future events in date order, with the remaining calendar days. Select an event to open its date. Task achievement sits alongside the countdown on wide screens; the panels stack on smaller screens. Events are stored separately and do not count toward task achievement.
+
 The header shows the current local date and a live 24-hour clock (`HH:mm`).
 
 ## Focus cycles and break time

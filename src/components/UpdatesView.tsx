@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Bell,Check,RefreshCw,Sparkles} from 'lucide-react';
+import {Check,RefreshCw,Sparkles} from 'lucide-react';
 import {api} from '../lib/api';
 import type {ReleaseNote} from '../../server/releaseHistory';
 
@@ -34,8 +34,7 @@ export default function UpdatesView({onUnreadChange}:{key?:string;onUnreadChange
     {error&&<p className="todo-error" role="alert">{error}</p>}
     {seenError&&<p className="todo-error" role="alert">{seenError} Use Refresh to try again.</p>}
     {loading?<p className="updates-status" role="status">Loading updates…</p>:history&&<>
-      <p className="updates-summary"><Bell size={16}/>{history.items.length} releases · Latest version {history.items[0]?.version}</p>
-      <div className="updates-list">{history.items.map((release,index)=><article className={`update-card ${index===0?'latest-update':''}`} key={release.id} aria-labelledby={`release-${release.id}`}>
+      <div className="updates-list">{history.items.map((release,index)=><article className="update-card" key={release.id} aria-labelledby={`release-${release.id}`}>
         <div className="update-meta"><span className="update-version">v{release.version}</span>{index===0&&<span className="update-latest"><Sparkles size={13}/>Latest</span>}{release.id>history.seen_through_id&&<span className="update-new">New</span>}{release.date?<time dateTime={release.date}>{new Date(`${release.date}T12:00:00`).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'})}</time>:<span className="update-earlier">Earlier release</span>}</div>
         <h2 id={`release-${release.id}`}>{release.title}</h2>
         <ul>{release.changes.map(change=><li key={change}><Check size={15}/><span>{change}</span></li>)}</ul>

@@ -3,12 +3,13 @@ import { addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameMont
 import { CalendarDays, ChevronLeft, ChevronRight, Plus, Pencil, Trash2, X, Check, Circle, Flag } from 'lucide-react';
 import { api } from '../lib/api';
 import TaskAchievement from './TaskAchievement';
+import UpcomingEvents from './UpcomingEvents';
+import {EVENT_FLAG_COLORS,eventFlagStyle,type CalendarEvent,type EventFlagColor} from '../lib/calendarEvents';
 import SortableTask from './SortableTask';
 import {Reorder} from 'motion/react';
 
 interface Todo {id:string;date:string;title:string;notes:string;completed:boolean;sort_order:number;created_at:string;updated_at:string}
-interface CalendarEvent {id:string;date:string;title:string;notes:string;created_at:string;updated_at:string}
-interface Draft {originalKind?:'task'|'event';kind?:'task'|'event';id?:string;date:string;title:string;notes:string;completed:boolean}
+interface Draft {flag_color?:EventFlagColor;originalKind?:'task'|'event';kind?:'task'|'event';id?:string;date:string;title:string;notes:string;completed:boolean}
 const dateKey=(date:Date)=>format(date,'yyyy-MM-dd');
 
 export default function TodoView() {
@@ -23,6 +24,7 @@ export default function TodoView() {
   const [error,setError]=useState('');
   const [loadError,setLoadError]=useState(false);
   const [dragging,setDragging]=useState(false);
+  const [eventRevision,setEventRevision]=useState(0);
   const orderBeforeDrag=useRef<Todo[]>([]);
   const pendingOrder=useRef<string[]>([]);
   const requestVersion=useRef(0);
@@ -67,6 +69,7 @@ export default function TodoView() {
       if(converting){setTodos(previous=>previous.filter(item=>item.id!==submitted.id));setEvents(previous=>previous.filter(item=>item.id!==submitted.id));}
       if(submitted.kind==='event')setEvents(previous=>[...previous.filter(item=>item.id!==saved.id),saved]);
       else setTodos(previous=>[...previous.filter(task=>task.id!==saved.id),saved].sort((a,b)=>a.sort_order-b.sort_order||a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id)));
+      if(submitted.kind==='event'||submitted.originalKind==='event')setEventRevision(value=>value+1);
       setDraft(null);setSelected(saved.date);
       if(!isSameMonth(parseISO(saved.date),month))setMonth(startOfMonth(parseISO(saved.date)));
 
@@ -79,6 +82,7 @@ export default function TodoView() {
       await api(`/${removing.kind==='event'?'events':'todos'}/${removing.id}`,{method:'DELETE',body:'{}'});
       setTodos(previous=>previous.filter(task=>task.id!==removing.id));
       setEvents(previous=>previous.filter(item=>item.id!==removing.id));
+      if(removing.kind==='event')setEventRevision(value=>value+1);
       if(draft?.id===removing.id)setDraft(null);
       setRemoving(null);
     }catch(e:any){setError(e.message);}finally{setBusy(false);}
@@ -123,18 +127,19 @@ export default function TodoView() {
         <div className="calendar-weekdays" aria-hidden="true">{['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(day=><span key={day}>{day}</span>)}</div>
         <div className="calendar-days" role="group" aria-label={format(month,'MMMM yyyy')}>
           {cells.map(date=>{
-            const key=dateKey(date),eventCount=events.filter(event=>event.date===key).length,dateTasks=todos.filter(task=>task.date===key),count=dateTasks.length,pending=dateTasks.filter(task=>!task.completed).length;
-            return <button key={key} disabled={busy||dragging} aria-pressed={key===selected} aria-label={`${format(date,'EEEE, MMMM d, yyyy')}${isToday(date)?', today':''}${eventCount?`, ${eventCount} ${eventCount===1?'event':'events'}`:''}${count?pending?`, ${pending} ${pending===1?'task':'tasks'} to do`:', all tasks complete':''}`} className={`calendar-day ${!isSameMonth(date,month)?'outside-month':''} ${isToday(date)?'today':''} ${key===selected?'selected':''}`} onClick={()=>choose(date)}><span>{format(date,'d')}</span><span className={`day-task-count ${count ? pending ? pending<count ? 'progress' : 'pending' : 'complete' : ''}`} aria-hidden="true">{eventCount>0&&<Flag className="day-event-flag" size={11} fill="currentColor"/>}{count ? <>{pending ? <Circle size={10}/> : <Check size={11}/>}{pending>0&&<span>{pending}</span>}</> : null}</span></button>;
+            const key=dateKey(date),dateEvents=events.filter(event=>event.date===key),eventCount=dateEvents.length,flagColors=[...new Set(dateEvents.map(event=>event.flag_color??'red'))],dateTasks=todos.filter(task=>task.date===key),count=dateTasks.length,pending=dateTasks.filter(task=>!task.completed).length;
+            return <button key={key} disabled={busy||dragging} aria-pressed={key===selected} aria-label={`${format(date,'EEEE, MMMM d, yyyy')}${isToday(date)?', today':''}${eventCount?`, ${eventCount} ${eventCount===1?'event':'events'}`:''}${count?pending?`, ${pending} ${pending===1?'task':'tasks'} to do`:', all tasks complete':''}`} className={`calendar-day ${!isSameMonth(date,month)?'outside-month':''} ${isToday(date)?'today':''} ${key===selected?'selected':''}`} onClick={()=>choose(date)}><span>{format(date,'d')}</span>{eventCount>0&&<span className="day-event-flags" aria-hidden="true">{flagColors.map(color=><Flag key={color} className="event-flag" style={eventFlagStyle(color)} size={10} fill="currentColor"/>)}</span>}<span className={`day-task-count ${count ? pending ? pending<count ? 'progress' : 'pending' : 'complete' : ''}`} aria-hidden="true">{count ? <>{pending ? <Circle size={10}/> : <Check size={11}/>}{pending>0&&<span>{pending}</span>}</> : null}</span></button>;
           })}
         </div>
-        <div className="calendar-legend task-status-legend"><span><Circle size={11}/>Not started</span><span className="tasks-in-progress"><Circle size={11}/>In progress</span><span><Check size={13}/>All complete</span></div>
+        <div className="calendar-legend task-status-legend"><span><Circle size={11}/>Not started</span><span className="tasks-in-progress"><Circle size={11}/>In progress</span><span className="tasks-complete"><Check size={13}/>All complete</span><span className="events-legend"><Flag className="event-flag" style={eventFlagStyle('red')} size={12} fill="currentColor"/>Events</span></div>
       </section></div>
       <section className="todo-day" aria-labelledby="selected-day-heading" aria-busy={loading}>
-        <div className="todo-day-heading"><div><h2 id="selected-day-heading">{format(selectedDate,'EEEE, MMM d')}</h2><p>{loading?'Loading tasks…':`${dayTodos.length} ${dayTodos.length===1?'task':'tasks'} · ${completed} completed`}</p></div><button className="todo-add" disabled={busy||dragging||loading} onClick={()=>{setDraft({date:selected,title:'',notes:'',completed:false});setRemoving(null);setError('');}}><Plus size={17}/>Add</button></div>
+        <div className="todo-day-heading"><div><h2 id="selected-day-heading">{format(selectedDate,'EEEE, MMM d')}</h2><p>{loading?'Loading tasks…':`${dayTodos.length} ${dayTodos.length===1?'task':'tasks'} · ${completed} completed`}</p></div><button className="todo-add" disabled={busy||dragging||loading} onClick={()=>{setDraft({date:selected,title:'',notes:'',completed:false,flag_color:'red'});setRemoving(null);setError('');}}><Plus size={17}/>Add</button></div>
         {draft&&<form className="todo-editor" onSubmit={save}>
           <div className="todo-editor-heading"><h3>{draft.kind==='event'?(draft.id?'Edit event':'New event'):(draft.id?'Edit task':'New task')}</h3><button type="button" aria-label={draft.kind==='event'?'Close event editor':'Close task editor'} disabled={busy||dragging} onClick={()=>setDraft(null)}><X size={18}/></button></div>
           <div className="entry-kind-switch" role="group" aria-label="Entry type"><button type="button" aria-pressed={draft.kind!=='event'} disabled={busy} onClick={()=>setDraft({...draft,kind:'task'})}><Circle size={14}/>Task</button><button type="button" aria-pressed={draft.kind==='event'} disabled={busy} onClick={()=>setDraft({...draft,kind:'event'})}><Flag size={14}/>Event</button></div>
           <label>{draft.kind==='event'?'Event':'Task'}<input ref={titleInput} required maxLength={200} value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})} placeholder={draft.kind==='event'?'e.g. Exam registration opens':'What needs to get done?'}/></label>
+          {draft.kind==='event'&&<fieldset className="event-color-picker" disabled={busy}><legend>Flag color</legend><div>{EVENT_FLAG_COLORS.map(option=><label key={option.value} className={(draft.flag_color??'red')===option.value?'is-selected':''}><input className="sr-only" type="radio" name="event-flag-color" value={option.value} checked={(draft.flag_color??'red')===option.value} onChange={()=>setDraft({...draft,flag_color:option.value})}/><Flag className="event-flag" style={eventFlagStyle(option.value)} size={17} fill="currentColor"/><span>{option.name}</span></label>)}</div></fieldset>}
           <label>Date<input type="date" required min="0001-01-01" max="9999-12-31" value={draft.date} onInput={e=>setDraft({...draft,date:e.currentTarget.value})} onChange={e=>setDraft({...draft,date:e.target.value})}/></label>
           <label>Notes <span>(optional)</span><textarea rows={3} maxLength={4000} value={draft.notes} onChange={e=>setDraft({...draft,notes:e.target.value})} placeholder="Add details"/></label>
           <div className="todo-form-actions"><button type="button" disabled={busy||dragging} onClick={()=>setDraft(null)}>Cancel</button><button className="todo-save" disabled={busy||!draft.title.trim()}>{busy?'Saving…':draft.kind==='event'?'Save event':'Save task'}</button></div>
@@ -142,7 +147,7 @@ export default function TodoView() {
         {removing&&<div className="todo-remove-confirm" role="alertdialog" aria-modal="false" aria-labelledby="remove-task-title"><h3 id="remove-task-title">Remove “{removing.title}”?</h3><p>This {removing.kind==='event'?'event':'task'} will be permanently removed.</p><div><button disabled={busy||dragging} onClick={()=>setRemoving(null)}>Cancel</button><button className="todo-confirm-remove" disabled={busy||dragging} onClick={remove}>{busy?'Removing…':removing.kind==='event'?'Remove event':'Remove task'}</button></div></div>}
         {dayEvents.length>0&&<section className="day-events" aria-label="Events for this date"><h3><Flag size={14}/>Events <span>· {dayEvents.length}</span></h3>
           {dayEvents.map(event=><article className="todo-item event-item" key={event.id}>
-            <Flag className="event-icon" size={17}/><div className="todo-item-content"><h3>{event.title}</h3>{event.notes&&<p>{event.notes}</p>}</div>
+            <Flag className="event-icon event-flag" style={eventFlagStyle(event.flag_color)} fill="currentColor" size={17}/><div className="todo-item-content"><h3>{event.title}</h3>{event.notes&&<p>{event.notes}</p>}</div>
             <div className="todo-item-actions"><button aria-label={`Edit event ${event.title}`} title="Edit event" disabled={busy||dragging} onClick={()=>{setDraft({...event,kind:'event',originalKind:'event',completed:false});setRemoving(null);setError('');}}><Pencil size={16}/></button><button aria-label={`Remove event ${event.title}`} title="Remove event" disabled={busy||dragging} onClick={()=>{setRemoving({...event,kind:'event'});setDraft(null);setError('');}}><Trash2 size={16}/></button></div>
           </article>)}
         </section>}
@@ -156,6 +161,9 @@ export default function TodoView() {
         </Reorder.Group>
       </section>
     </div>
-    <TaskAchievement tasks={todos} month={month} loading={loading} unavailable={loadError}/>
+    <div className="todo-insights-grid">
+      <UpcomingEvents revision={eventRevision} disabled={busy||dragging} onSelect={date=>{choose(parseISO(date));document.getElementById('selected-day-heading')?.scrollIntoView({behavior:'smooth',block:'start'});}}/>
+      <TaskAchievement tasks={todos} month={month} loading={loading} unavailable={loadError}/>
+    </div>
   </section>;
 }
